@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evidence ERP - Generador CSV</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        :root {
+            --primary: #0d6efd;
+            --primary-hover: #0b5ed7;
+            --danger: #dc3545;
+            --success: #198754;
+            --bg: #ffffff;
+            --surface: #f8f9fa;
+            --border: #dee2e6;
+            --text: #212529;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: #f4f6f9;
+            color: var(--text);
+            margin: 0;
+            padding: 25px 15px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            background-color: var(--bg);
+            width: 100%;
+            max-width: 900px;
+            padding: 28px;
+            border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+        }
+
+        h1 { text-align: center; margin-top: 0; font-size: 22px; }
+        
+        .tabs { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 20px; }
+        .tab { flex: 1; text-align: center; padding: 12px; cursor: pointer; font-weight: 600; color: #6c757d; }
+        .tab.active { color: var(--primary); border-bottom: 3px solid var(--primary); background-color: rgba(13,110,253,0.05); }
+
+        .section-box { background-color: var(--surface); padding: 16px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 16px; }
+        .hidden { display: none !important; }
+
+        label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 13px; }
+        input[type="text"], input[type="number"], select {
+            width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; box-sizing: border-box; background: #fff;
+        }
+        
+        .flex-row { display: flex; gap: 12px; align-items: flex-end; margin-bottom: 10px; }
+        .flex-row > div { flex: 1; }
+
+        button { padding: 9px 15px; border: none; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; color: white; }
+        .btn-primary { background-color: var(--primary); width: 100%; }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+        .btn-danger { background-color: var(--danger); }
+        .btn-success { background-color: var(--success); width: 100%; padding: 14px; font-size: 16px; margin-top: 10px; }
+        .btn-action { background-color: #6c757d; }
+
+        .upload-area {
+            border: 2px dashed var(--primary);
+            padding: 18px;
+            text-align: center;
+            border-radius: 8px;
+            background-color: rgba(13,110,253,0.04);
+            cursor: pointer;
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+        th { background-color: var(--surface); font-size: 12px; text-transform: uppercase; color: #6c757d; }
+        td input { padding: 5px 8px; font-size: 13px; }
+
+        .preview-box {
+            background: #212529;
+            color: #f8f9fa;
+            font-family: Consolas, monospace;
+            font-size: 12px;
+            padding: 10px;
+            border-radius: 6px;
+            max-height: 130px;
+            overflow-y: auto;
+            white-space: pre;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Generador CSV para Evidence ERP</h1>
+
+    <div class="tabs">
+        <div class="tab active" data-modo="traspaso" onclick="cambiarModo('traspaso')">Salida por Traspaso</div>
+        <div class="tab" data-modo="consumo" onclick="cambiarModo('consumo')">Salida por Consumo</div>
+    </div>
+
+    <!-- Administrador de Centros Contables (Disponible en ambos modos) -->
+    <div class="section-box">
+        <label style="font-size: 14px; margin-bottom: 8px;">Catálogo de Centros Contables</label>
+        
+        <!-- Selector para Salida por Consumo -->
+        <div id="bloqueConsumoSelect" class="hidden">
+            <label>Centro Contable para esta Salida por Consumo (Obligatorio):</label>
+            <div class="flex-row">
+                <div style="flex: 2;"><select id="centroSelect" onchange="actualizarTabla()"></select></div>
+                <div><button class="btn-action" onclick="editarCentro('centroSelect')">Editar</button></div>
+                <div><button class="btn-danger" onclick="eliminarCentro('centroSelect')">Borrar</button></div>
+            </div>
+        </div>
+
+        <!-- Selectores opcionales para Salida por Traspaso -->
+        <div id="bloqueTraspasoSelect">
+            <div class="flex-row">
+                <div>
+                    <label>Centro Contable Origen (Opcional)</label>
+                    <select id="centroOrigenSelect" onchange="actualizarPreview()"></select>
+                </div>
+                <div>
+                    <label>Centro Contable Destino (Opcional)</label>
+                    <select id="centroDestinoSelect" onchange="actualizarPreview()"></select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Agregar nuevo Centro Contable -->
+        <div class="flex-row" style="margin-bottom: 0; border-top: 1px dashed var(--border); padding-top: 10px;">
+            <div style="flex: 2;"><input type="text" id="nuevoCentroInput" placeholder="Agregar nuevo Centro Contable (nombre o código)..."></div>
+            <div><button class="btn-primary" onclick="agregarCentro()">+ Guardar Centro</button></div>
+        </div>
+    </div>
+
+    <!-- Carga de PDF -->
+    <div class="section-box" style="border-color: var(--primary);">
+        <label style="color: var(--primary); font-size: 15px; margin-bottom: 8px;">Subir PDF de la COM</label>
+        <div class="upload-area" onclick="document.getElementById('pdfUpload').click()">
+            <span style="font-weight: 600; font-size: 15px; color: var(--primary);">Haz clic aquí para seleccionar el PDF de la COM</span>
+            <input type="file" id="pdfUpload" accept="application/pdf" style="display:none" onchange="leerPDF(event)">
+            <p style="font-size: 12px; color: #6c757d; margin: 4px 0 0 0;">Extrae automáticamente códigos y cantidades.</p>
+        </div>
+    </div>
+
+    <!-- Agregar Manual -->
+    <div class="section-box">
+        <label>Agregar partida manual (o edita cualquier celda en la tabla):</label>
+        <div class="flex-row" style="margin-bottom: 0;">
+            <div style="flex: 2;"><input type="text" id="codigoInput" placeholder="Código (Ej. SE-FL-013)"></div>
+            <div style="flex: 1;"><input type="number" id="cantidadInput" placeholder="Cantidad"></div>
+            <div><button class="btn-action" style="width:100%" onclick="agregarProductoManual()">+ Agregar</button></div>
+        </div>
+    </div>
+
+    <!-- Tabla Editable -->
+    <table id="tablaProductos">
+        <thead>
+            <tr>
+                <th style="width: 45px;">#</th>
+                <th>Código</th>
+                <th id="thCentro" class="hidden">Centro Contable</th>
+                <th style="width: 120px;">Cantidad</th>
+                <th style="width: 60px; text-align: center;">Quitar</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <div style="display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; font-weight: 600;">
+        <button class="btn-danger" style="padding: 4px 10px; font-size: 12px;" onclick="limpiarTabla()">Limpiar lista</button>
+        <span>Total partidas: <span id="contadorPartidas">0</span></span>
+    </div>
+
+    <!-- Vista Previa y Encabezado -->
+    <div class="section-box" style="margin-top: 16px;">
+        <label>Encabezado del CSV (ajustable si la plantilla de Consumo usa otros nombres):</label>
+        <input type="text" id="headerInput" oninput="guardarHeaderCustom(); actualizarPreview();">
+
+        <label style="margin-top: 10px;">Vista previa exacta del archivo CSV:</label>
+        <div id="csvPreview" class="preview-box"></div>
+    </div>
+
+    <button class="btn-success" onclick="generarCSV()">Descargar Archivo CSV</button>
+</div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+    const DEFAULT_HEADER_TRASPASO = 'codigo,cantidad,centro contable origen,centro contable destino';
+    const DEFAULT_HEADER_CONSUMO = 'codigo,centro contable,cantidad de salida';
+
+    let modoActual = 'traspaso';
+    let productos = [];
+    let centrosContables = JSON.parse(localStorage.getItem('ev_centros_contables')) || [];
+
+    window.onload = () => {
+        cargarHeader();
+        renderizarCentros();
+        actualizarPreview();
+    };
+
+    function cargarHeader() {
+        const saved = JSON.parse(localStorage.getItem('ev_headers')) || {};
+        document.getElementById('headerInput').value = modoActual === 'traspaso'
+            ? (saved.traspaso || DEFAULT_HEADER_TRASPASO)
+            : (saved.consumo || DEFAULT_HEADER_CONSUMO);
+    }
+
+    function guardarHeaderCustom() {
+        const saved = JSON.parse(localStorage.getItem('ev_headers')) || {};
+        if (modoActual === 'traspaso') {
+            saved.traspaso = document.getElementById('headerInput').value;
+        } else {
+            saved.consumo = document.getElementById('headerInput').value;
+        }
+        localStorage.setItem('ev_headers', JSON.stringify(saved));
+    }
+
+    function cambiarModo(modo) {
+        modoActual = modo;
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelector(`.tab[data-modo="${modo}"]`).classList.add('active');
+
+        if (modo === 'consumo') {
+            document.getElementById('bloqueConsumoSelect').classList.remove('hidden');
+            document.getElementById('bloqueTraspasoSelect').classList.add('hidden');
+            document.getElementById('thCentro').classList.remove('hidden');
+        } else {
+            document.getElementById('bloqueConsumoSelect').classList.add('hidden');
+            document.getElementById('bloqueTraspasoSelect').classList.remove('hidden');
+            document.getElementById('thCentro').classList.add('hidden');
+        }
+        cargarHeader();
+        actualizarTabla();
+    }
+
+    // --- CENTROS CONTABLES ---
+    function guardarCentrosLocal() { localStorage.setItem('ev_centros_contables', JSON.stringify(centrosContables)); }
+
+    function renderizarCentros() {
+        const ids = ['centroSelect', 'centroOrigenSelect', 'centroDestinoSelect'];
+        ids.forEach(id => {
+            const select = document.getElementById(id);
+            const valPrevio = select.value;
+            select.innerHTML = id === 'centroSelect'
+                ? '<option value="">-- Selecciona un Centro Contable --</option>'
+                : '<option value="">(Dejar vacío)</option>';
+            centrosContables.sort().forEach(c => {
+                select.innerHTML += `<option value="${c}">${c}</option>`;
+            });
+            if (centrosContables.includes(valPrevio)) select.value = valPrevio;
+        });
+    }
+
+    function agregarCentro() {
+        const input = document.getElementById('nuevoCentroInput');
+        const nuevo = input.value.trim();
+        if (!nuevo) return alert('Escribe el nombre o código del Centro Contable.');
+        if (!centrosContables.includes(nuevo)) {
+            centrosContables.push(nuevo);
+            guardarCentrosLocal();
+            renderizarCentros();
+        }
+        if (modoActual === 'consumo') {
+            document.getElementById('centroSelect').value = nuevo;
+        }
+        input.value = '';
+        actualizarTabla();
+    }
+
+    function editarCentro(selectId) {
+        const select = document.getElementById(selectId);
+        const actual = select.value;
+        if (!actual) return alert('Selecciona un Centro Contable primero.');
+        const nuevo = prompt('Editar Centro Contable:', actual);
+        if (nuevo && nuevo.trim() !== '') {
+            const idx = centrosContables.indexOf(actual);
+            centrosContables[idx] = nuevo.trim();
+            guardarCentrosLocal();
+            renderizarCentros();
+            select.value = nuevo.trim();
+            actualizarTabla();
+        }
+    }
+
+    function eliminarCentro(selectId) {
+        const actual = document.getElementById(selectId).value;
+        if (!actual) return alert('Selecciona un Centro Contable primero.');
+        if (confirm(`¿Borrar "${actual}"?`)) {
+            centrosContables = centrosContables.filter(c => c !== actual);
+            guardarCentrosLocal();
+            renderizarCentros();
+            actualizarTabla();
+        }
+    }
+
+    // --- LECTURA DE PDF ---
+    async function leerPDF(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        if (modoActual === 'consumo' && !document.getElementById('centroSelect').value) {
+            alert('Primero selecciona el Centro Contable arriba antes de subir la COM.');
+            event.target.value = '';
+            return;
+        }
+
+        const fileReader = new FileReader();
+        fileReader.onload = async function() {
+            try {
+                const typedarray = new Uint8Array(this.result);
+                const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                let lineasOrdenadas = [];
+
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    
+                    let filasMap = {};
+                    textContent.items.forEach(item => {
+                        const str = item.str.trim();
+                        if (!str) return;
+                        const y = Math.round(item.transform[5] / 4) * 4;
+                        if (!filasMap[y]) filasMap[y] = [];
+                        filasMap[y].push({ x: item.transform[4], text: str });
+                    });
+
+                    Object.keys(filasMap)
+                        .map(Number)
+                        .sort((a, b) => b - a)
+                        .forEach(y => {
+                            const filaTexto = filasMap[y]
+                                .sort((a, b) => a.x - b.x)
+                                .map(obj => obj.text)
+                                .join(' ');
+                            lineasOrdenadas.push(filaTexto);
+                        });
+                }
+
+                extraerPartidasPorLinea(lineasOrdenadas);
+                event.target.value = '';
+            } catch (error) {
+                alert("Error al leer el PDF: " + error.message);
+            }
+        };
+        fileReader.readAsArrayBuffer(file);
+    }
+
+    function extraerPartidasPorLinea(lineas) {
+        const regexFila = /^(?:\d+\s+)?(\d+(?:\.\d+)?)\s+(?:Par|Pieza|Metro|Caja|Litro|Galon|Galón|Juego|Rollo|Kilo|Servicio|Paquete|Bolsa|Tramo|Cubeta|Bote|Kit)s?\b(.*)$/i;
+        const regexCodigo = /\b([A-Z]{2,5}-[A-Z0-9]{1,5}-\d{2,5}|[A-Z]{2,5}-\d{3,5})\b/i;
+
+        let agregados = 0;
+
+        for (let i = 0; i < lineas.length; i++) {
+            const matchFila = lineas[i].match(regexFila);
+            if (matchFila) {
+                const cantidad = matchFila[1];
+                let resto = matchFila[2];
+
+                let matchCod = resto.match(regexCodigo);
+                if (!matchCod && lineas[i + 1]) {
+                    matchCod = lineas[i + 1].match(regexCodigo);
+                }
+
+                if (matchCod) {
+                    productos.push({
+                        codigo: matchCod[1].toUpperCase(),
+                        cantidad: cantidad,
+                        centro: document.getElementById('centroSelect').value
+                    });
+                    agregados++;
+                }
+            }
+        }
+
+        if (agregados > 0) {
+            actualizarTabla();
+        } else {
+            alert("No se detectaron partidas en el PDF. Verifica que sea una COM de Evidence.");
+        }
+    }
+
+    // --- TABLA Y EDICIÓN ---
+    function agregarProductoManual() {
+        const cod = document.getElementById('codigoInput').value.trim().toUpperCase();
+        const cant = document.getElementById('cantidadInput').value.trim();
+        if (!cod || !cant) return alert('Ingresa código y cantidad.');
+        if (modoActual === 'consumo' && !document.getElementById('centroSelect').value) {
+            return alert('Selecciona un Centro Contable.');
+        }
+
+        productos.push({
+            codigo: cod,
+            cantidad: cant,
+            centro: document.getElementById('centroSelect').value
+        });
+        document.getElementById('codigoInput').value = '';
+        document.getElementById('cantidadInput').value = '';
+        actualizarTabla();
+    }
+
+    function editarFila(index, campo, valor) {
+        productos[index][campo] = valor.trim();
+        actualizarPreview();
+    }
+
+    function borrarProducto(index) {
+        productos.splice(index, 1);
+        actualizarTabla();
+    }
+
+    function limpiarTabla() {
+        productos = [];
+        actualizarTabla();
+    }
+
+    function actualizarTabla() {
+        const tbody = document.querySelector('#tablaProductos tbody');
+        tbody.innerHTML = '';
+        const centroActual = document.getElementById('centroSelect').value;
+
+        productos.forEach((prod, index) => {
+            if (modoActual === 'consumo') prod.centro = centroActual;
+            tbody.innerHTML += `
+                <tr>
+                    <td style="color:#6c757d; font-size:12px;">${index + 1}</td>
+                    <td><input type="text" value="${prod.codigo}" onchange="editarFila(${index}, 'codigo', this.value)"></td>
+                    ${modoActual === 'consumo' ? `<td>${prod.centro}</td>` : ''}
+                    <td><input type="number" value="${prod.cantidad}" onchange="editarFila(${index}, 'cantidad', this.value)"></td>
+                    <td style="text-align: center;"><button class="btn-danger" style="padding:4px 9px;" onclick="borrarProducto(${index})">X</button></td>
+                </tr>
+            `;
+        });
+
+        document.getElementById('contadorPartidas').textContent = productos.length;
+        actualizarPreview();
+    }
+
+    function construirContenidoCSV() {
+        const header = document.getElementById('headerInput').value.trim();
+        let lineas = [header];
+
+        if (modoActual === 'traspaso') {
+            const origen = document.getElementById('centroOrigenSelect').value;
+            const destino = document.getElementById('centroDestinoSelect').value;
+            productos.forEach(p => {
+                if (p.codigo) lineas.push(`${p.codigo},${p.cantidad},${origen},${destino}`);
+            });
+        } else {
+            const centro = document.getElementById('centroSelect').value;
+            productos.forEach(p => {
+                if (p.codigo) lineas.push(`${p.codigo},${centro},${p.cantidad}`);
+            });
+        }
+        return lineas.join('\r\n');
+    }
+
+    function actualizarPreview() {
+        document.getElementById('csvPreview').textContent = construirContenidoCSV();
+    }
+
+    function generarCSV() {
+        if (productos.length === 0) return alert('No hay productos en la lista.');
+        if (modoActual === 'consumo' && !document.getElementById('centroSelect').value) {
+            return alert('Selecciona un Centro Contable.');
+        }
+
+        const contenido = construirContenidoCSV();
+        const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `Evidence_${modoActual.toUpperCase()}_${Date.now()}.csv`;
+        link.click();
+    }
+</script>
+</body>
+</html>
